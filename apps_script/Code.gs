@@ -7,6 +7,8 @@
  *  - versions  : 버전별 문항 목록. A열 version(1~10), B열 order, C열 file. 1행은 머리글.
  *                배정(assign) 때 그 버전의 파일 40개만 돌려준다. 공개 저장소에는 버전 목록을 두지 않는다.
  *  - responses : 응답 저장. 처음 제출 때 머리글이 자동으로 만들어진다.
+ *  - 채점      : 문항별 채점표(응답 1건 = 40행). 제출 때마다 자동으로 붙는다. 정답이 들어 있으므로 시트 밖으로 공유하지 않는다.
+ *                기존 응답까지 다시 만들려면 편집기에서 rebuildGraded를 한 번 실행한다.
  *
  * 배포: 확장 프로그램 → Apps Script에 이 파일을 붙여넣기 → 배포 → 새 배포 → 유형 '웹 앱'
  *       실행 사용자 '나', 액세스 권한 '모든 사용자' → 나온 URL을 config.js의 API_URL에 넣는다.
@@ -31,6 +33,68 @@ function keySheet_() {
   const found = ss.getSheets().find(sh => String(sh.getRange(1, 1).getValue()) === 'file');
   if (found) return found;
   throw new Error('정답표 시트(key)가 없습니다');
+}
+
+/** 정답표 전체를 {file: {answer, type, strength}}로 읽는다. */
+function readKey_() {
+  const key = {};
+  const ks = keySheet_();
+  if (ks.getLastRow() > 1) {
+    ks.getRange(2, 1, ks.getLastRow() - 1, 4).getValues().forEach(r => {
+      key[String(r[0])] = { answer: String(r[1]), type: String(r[2]), strength: r[3] };
+    });
+  }
+  return key;
+}
+
+// ---------- 채점 탭(실시간 문항별 채점표) ----------
+const GRADED_SHEET = '채점';
+const GRADED_HEADER = ['응답 번호', '저장 날짜', 'pid', '버전', '기기', '시험 여부', '문항 순서', '이미지 파일',
+  '유형', '정답', '강도(AI만)', '응답', '확신도(1~4)', '정답 여부', '응답시간(초)'];
+const KO_TYPE = { face: '인물', scene: '장면' };
+const KO_ANS = { AI: 'AI', REAL: '실제' };
+
+/** 응답 1건을 채점 탭 행 배열로 바꾼다. info = [응답 번호, 날짜, pid, 버전, 기기, 시험 여부] */
+function gradedRows_(info, trials, key) {
+  return trials.map(t => {
+    const k = key[t.img];
+    return info.concat([
+      Number(t.n) || '', String(t.img || ''),
+      k ? (KO_TYPE[k.type] || k.type) : '',
+      k ? (KO_ANS[k.answer] || k.answer) : '정답표에 없음',
+      k && k.answer === 'AI' ? k.strength : '',
+      KO_ANS[t.choice] || String(t.choice || ''),
+      Number(t.conf) || '',
+      k ? (k.answer === t.choice ? 'O' : 'X') : '',
+      t.rt == null ? '' : Math.round(Number(t.rt) / 10) / 100,
+    ]);
+  });
+}
+
+function writeGraded_(rows) {
+  if (!rows.length) return;
+  const sh = sheet_(GRADED_SHEET);
+  if (sh.getLastRow() === 0) { sh.appendRow(GRADED_HEADER); sh.setFrozenRows(1); }
+  sh.getRange(sh.getLastRow() + 1, 1, rows.length, GRADED_HEADER.length).setValues(rows);
+}
+
+/** 편집기에서 실행: 채점 탭을 비우고 responses 전체로 다시 만든다. */
+function rebuildGraded() {
+  const key = readKey_();
+  const rs = sheet_('responses');
+  const sh = sheet_(GRADED_SHEET);
+  sh.clear();
+  sh.appendRow(GRADED_HEADER); sh.setFrozenRows(1);
+  if (rs.getLastRow() < 2) return;
+  const vals = rs.getRange(2, 1, rs.getLastRow() - 1, HEADER.length).getValues();
+  let rows = [];
+  vals.forEach((r, i) => {
+    let trials = [];
+    try { trials = JSON.parse(r[18] || '[]'); } catch (e) { trials = []; }
+    const date = r[0] instanceof Date ? Utilities.formatDate(r[0], 'Asia/Seoul', 'yyyy-MM-dd') : String(r[0]);
+    rows = rows.concat(gradedRows_([i + 1, date, String(r[1]), r[2], String(r[7]), String(r[17])], trials, key));
+  });
+  writeGraded_(rows);
 }
 
 function json_(obj) {
@@ -81,14 +145,10 @@ function doPost(e) {
   lock.waitLock(10000);
   try {
     const d = JSON.parse(e.postData.contents);
-    const key = {};
-    const ks = keySheet_();
-    if (ks.getLastRow() > 1) {
-      ks.getRange(2, 1, ks.getLastRow() - 1, 2).getValues().forEach(r => { key[String(r[0])] = String(r[1]); });
-    }
+    const key = readKey_();
     const trials = Array.isArray(d.trials) ? d.trials : [];
     let score = 0;
-    trials.forEach(t => { if (key[t.img] && key[t.img] === t.choice) score++; });
+    trials.forEach(t => { if (key[t.img] && key[t.img].answer === t.choice) score++; });
     const att = Array.isArray(d.attention) ? d.attention : [];
     const attPass = att.filter(a => a.pass).length;
     const s = d.survey || {};
@@ -102,6 +162,11 @@ function doPost(e) {
       s.age || '', s.gender || '', s.genai_freq || '', s.confidence || '', s.law_aware || '', s.source || '', s.prior_game || '',
       d.test ? 'TRUE' : 'FALSE', JSON.stringify(trials), JSON.stringify(att),
     ]);
+    try { // 채점 탭은 보조 기록: 여기서 오류가 나도 응답 저장과 점수 반환은 그대로 한다
+      const today = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd');
+      writeGraded_(gradedRows_([sh.getLastRow() - 1, today, String(d.pid || ''), Number(d.version) || '',
+        String(d.device || ''), d.test ? 'TRUE' : 'FALSE'], trials, key));
+    } catch (gErr) { console.error('채점 탭 기록 실패: ' + gErr); }
     return json_({ ok: true, score: score });
   } catch (err) {
     return json_({ ok: false, error: String(err) });
