@@ -122,8 +122,8 @@
       if (CFG.ATTENTION_POSITIONS.includes(k + 1)) {
         a += 1;
         seq.push(a === 1
-          ? { kind: "att", id: 1, img: CFG.ATTENTION_IMAGES[0], text: "이 문항에서는 'AI 이미지'를 누르고, 확신도는 ②를 골라 주세요.", want: ["AI", 2] }
-          : { kind: "att", id: 2, img: CFG.ATTENTION_IMAGES[1], text: "이 문항에서는 '실제 사진'을 누르고, 확신도는 ③을 골라 주세요.", want: ["REAL", 3] });
+          ? { kind: "att", id: 1, img: CFG.ATTENTION_IMAGES[0], text: "집중 확인 문항입니다. 사진과 관계없이 'AI 이미지'를 누르고, 확신도는 ②를 골라 주세요.", want: ["AI", 2] }
+          : { kind: "att", id: 2, img: CFG.ATTENTION_IMAGES[1], text: "집중 확인 문항입니다. 사진과 관계없이 '실제 사진'을 누르고, 확신도는 ③을 골라 주세요.", want: ["REAL", 3] });
       }
     });
     return seq;
@@ -170,15 +170,16 @@
     const total = S.seq.length;
     const pos = step.kind === "prac" ? `연습 문항 ${step.n} / 2` : `${S.i} / ${total}`;
     const pct = step.kind === "prac" ? 0 : Math.round((S.i - 1) / total * 100);
-    // 주의 확인도 다른 문항과 같은 모양: 사진 위쪽에 반투명 띠를 깔고 지시문을 화면(HTML)에서 겹쳐 표시
-    const stim = step.kind === "att"
-      ? `<div class="stim att"><div class="att-wrap"><img id="im" alt="판단할 이미지" src="img/${step.img}"><div class="att-band" role="note">${step.text}</div></div></div>`
-      : `<div class="stim"><img id="im" alt="판단할 이미지" src="img/${step.img}"></div>`;
+    // 주의 확인도 다른 문항과 같은 모양: 사진은 가리지 않고, '이 이미지는 무엇인가요?' 질문 자리에 지시문을 굵게 표시
+    const stim = `<div class="stim"><img id="im" alt="판단할 이미지" src="img/${step.img}"></div>`;
+    const q1 = step.kind === "att"
+      ? `<p class="q q-att" role="note">${step.text}</p>`
+      : `<p class="q">이 이미지는 무엇인가요?</p>`;
     h(`<div class="progress"><span>${pos}</span></div>
       <div class="bar"><i style="width:${pct}%"></i></div>
       <section class="card">
         ${stim}
-        <p class="q">이 이미지는 무엇인가요?</p>
+        ${q1}
         <div class="choices">
           <button class="wide" data-c="REAL" disabled>실제 사진</button>
           <button class="wide" data-c="AI" disabled>AI 이미지</button>
