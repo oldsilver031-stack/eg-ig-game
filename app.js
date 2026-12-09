@@ -107,7 +107,7 @@
       S.items = shuffle(files);
       S.seq = buildSeq(S.items);
       S.startedAt = Date.now();
-      preload(S.practice.concat(S.items.slice(0, 3)));
+      preload(S.practice.concat(S.items.slice(0, 3), CFG.ATTENTION_IMAGES));
       screenInstruction();
     } catch (e) {
       btn.disabled = false; btn.textContent = "동의하고 시작하기";
@@ -122,8 +122,8 @@
       if (CFG.ATTENTION_POSITIONS.includes(k + 1)) {
         a += 1;
         seq.push(a === 1
-          ? { kind: "att", id: 1, text: "이 문항에서는 'AI 이미지'를 누르고, 확신도는 ②를 골라 주세요.", want: ["AI", 2] }
-          : { kind: "att", id: 2, text: "이 문항에서는 '실제 사진'을 누르고, 확신도는 ③을 골라 주세요.", want: ["REAL", 3] });
+          ? { kind: "att", id: 1, img: CFG.ATTENTION_IMAGES[0], text: "이 문항에서는 'AI 이미지'를 누르고, 확신도는 ②를 골라 주세요.", want: ["AI", 2] }
+          : { kind: "att", id: 2, img: CFG.ATTENTION_IMAGES[1], text: "이 문항에서는 '실제 사진'을 누르고, 확신도는 ③을 골라 주세요.", want: ["REAL", 3] });
       }
     });
     return seq;
@@ -170,8 +170,9 @@
     const total = S.seq.length;
     const pos = step.kind === "prac" ? `연습 문항 ${step.n} / 2` : `${S.i} / ${total}`;
     const pct = step.kind === "prac" ? 0 : Math.round((S.i - 1) / total * 100);
+    // 주의 확인도 다른 문항과 같은 모양: 사진 위쪽에 반투명 띠를 깔고 지시문을 화면(HTML)에서 겹쳐 표시
     const stim = step.kind === "att"
-      ? `<div class="stim note">${step.text}</div>`
+      ? `<div class="stim att"><img id="im" alt="판단할 이미지" src="img/${step.img}"><div class="att-band" role="note">${step.text}</div></div>`
       : `<div class="stim"><img id="im" alt="판단할 이미지" src="img/${step.img}"></div>`;
     h(`<div class="progress"><span>${pos}</span></div>
       <div class="bar"><i style="width:${pct}%"></i></div>
@@ -209,7 +210,7 @@
       b.classList.add("on");
       const rec = { choice, conf, rt, rtTotal: Math.round(performance.now() - t0) };
       if (step.kind === "img") S.trials.push({ n: step.n, img: step.img, ...rec });
-      if (step.kind === "att") S.attention.push({ id: step.id, ...rec, pass: choice === step.want[0] && conf === step.want[1] });
+      if (step.kind === "att") S.attention.push({ id: step.id, img: step.img, ...rec, pass: choice === step.want[0] && conf === step.want[1] });
       setTimeout(after, 180);
     });
   }
