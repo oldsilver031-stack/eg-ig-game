@@ -6,4 +6,5 @@ window.STUDY_CONFIG = {
   IS_TEST: true,               // 시험판 표시(상단 띠). 본 수집에서는 false
   ATTENTION_POSITIONS: [14, 29], // 본 문항 몇 번째 뒤에 주의 확인 문항을 넣을지(1부터)
   DONE_KEY: "egig_done_v1",    // 중복 참여 방지용 브라우저 저장 키(개인 식별 정보 아님)
+  PRACTICE: ["0f8e6501aada.jpg", "c4656938269a.jpg"], // 연습 문항 2장(채점하지 않음). 본 문항 목록은 서버가 배정 때 보낸다
 };

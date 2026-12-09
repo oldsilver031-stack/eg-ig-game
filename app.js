@@ -93,13 +93,18 @@
   async function start() {
     const btn = $("#go"); btn.disabled = true; btn.textContent = "준비 중…";
     try {
-      const v = await (await fetch("versions.json", { cache: "no-store" })).json();
-      let version = String(1 + Math.floor(Math.random() * 10)); // 미리보기 모드 기본값
+      // 버전 배정과 문항 목록은 서버에서 받는다(버전별 목록은 공개 저장소에 두지 않음).
       const r = await api("assign");
-      if (r && r.version) version = String(r.version);
+      let version, files;
+      if (r) {
+        if (!r.ok || !Array.isArray(r.files) || r.files.length !== 40) throw new Error("assign failed");
+        version = String(r.version); files = r.files;
+      } else { // 미리보기 모드: 서버 없이 화면 흐름만 확인한다. 연습 이미지로 40칸을 채운다.
+        version = "preview"; files = Array.from({ length: 40 }, (_, k) => CFG.PRACTICE[k % CFG.PRACTICE.length]);
+      }
       S.version = version;
-      S.practice = v.practice;
-      S.items = shuffle(v.versions[version]);
+      S.practice = CFG.PRACTICE;
+      S.items = shuffle(files);
       S.seq = buildSeq(S.items);
       S.startedAt = Date.now();
       preload(S.practice.concat(S.items.slice(0, 3)));

@@ -1,9 +1,11 @@
 /**
  * EG@IG 연구 페이지 서버 (Google Apps Script 웹 앱)
  *
- * 스프레드시트에 시트 두 개가 필요하다.
+ * 스프레드시트에 시트 세 개가 필요하다.
  *  - key       : 정답표. A열 file, B열 answer(AI/REAL), C열 type(face/scene), D열 strength. 1행은 머리글.
  *                정답표는 이 시트에만 두고 GitHub에는 올리지 않는다.
+ *  - versions  : 버전별 문항 목록. A열 version(1~10), B열 order, C열 file. 1행은 머리글.
+ *                배정(assign) 때 그 버전의 파일 40개만 돌려준다. 공개 저장소에는 버전 목록을 두지 않는다.
  *  - responses : 응답 저장. 처음 제출 때 머리글이 자동으로 만들어진다.
  *
  * 배포: 확장 프로그램 → Apps Script에 이 파일을 붙여넣기 → 배포 → 새 배포 → 유형 '웹 앱'
@@ -35,7 +37,17 @@ function json_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
 
-/** GET ?action=assign : 완료자가 가장 적은 버전을 배정한다(동률이면 무작위). */
+/** versions 시트에서 한 버전의 파일 목록을 order 순으로 읽는다. */
+function versionFiles_(version) {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('versions');
+  if (!sh || sh.getLastRow() < 2) throw new Error('versions 시트가 없습니다');
+  return sh.getRange(2, 1, sh.getLastRow() - 1, 3).getValues()
+    .filter(r => Number(r[0]) === version)
+    .sort((a, b) => Number(a[1]) - Number(b[1]))
+    .map(r => String(r[2]));
+}
+
+/** GET ?action=assign : 완료자가 가장 적은 버전을 배정하고(동률이면 무작위) 그 버전의 파일 40개를 돌려준다. */
 function doGet(e) {
   const action = (e && e.parameter && e.parameter.action) || '';
   if (action !== 'assign') return json_({ ok: false, error: 'unknown action' });
@@ -53,7 +65,11 @@ function doGet(e) {
     const cand = [];
     counts.forEach((c, i) => { if (c === min) cand.push(i + 1); });
     const version = cand[Math.floor(Math.random() * cand.length)];
-    return json_({ ok: true, version: version });
+    const files = versionFiles_(version);
+    if (files.length !== 40) throw new Error('버전 ' + version + ' 문항 수가 40이 아닙니다: ' + files.length);
+    return json_({ ok: true, version: version, files: files });
+  } catch (err) {
+    return json_({ ok: false, error: String(err) });
   } finally {
     lock.releaseLock();
   }
