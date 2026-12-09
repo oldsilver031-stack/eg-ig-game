@@ -163,6 +163,7 @@
     trial(step, next);
   }
 
+  const LOCK_MS = 300; // 문항 화면의 판단 버튼 잠금 시간(ms)
   const CONF = ["① 전혀 확신하지 못함", "② 조금 확신함", "③ 꽤 확신함", "④ 매우 확신함"];
 
   function trial(step, after) {
@@ -178,15 +179,24 @@
         ${stim}
         <p class="q">이 이미지는 무엇인가요?</p>
         <div class="choices">
-          <button class="wide" data-c="REAL">실제 사진</button>
-          <button class="wide" data-c="AI">AI 이미지</button>
+          <button class="wide" data-c="REAL" disabled>실제 사진</button>
+          <button class="wide" data-c="AI" disabled>AI 이미지</button>
         </div>
         <p class="q">얼마나 확신하나요?</p>
         <div class="conf">${CONF.map((t, k) => `<button data-k="${k + 1}" disabled>${t}</button>`).join("")}</div>
       </section>`);
     let t0 = performance.now(), choice = null, rt = null;
     const im = $("#im");
-    if (im && !im.complete) { im.onload = () => { t0 = performance.now(); }; }
+    // 너무 빠른 누름 방지: 이미지가 다 불러와진 시점(이미지가 없는 화면은 화면이 뜬 시점)부터
+    // LOCK_MS 동안 '실제 사진/AI 이미지'를 누를 수 없다. 이미지가 뜨기 전에도 누를 수 없다.
+    const choiceBtns = $$(".choices button");
+    const unlock = () => setTimeout(() => choiceBtns.forEach(b => { b.disabled = false; }), LOCK_MS);
+    if (im && !im.complete) {
+      im.onload = () => { t0 = performance.now(); unlock(); }; // rt 기준은 이전과 같이 이미지가 뜬 시점
+      im.onerror = unlock; // 불러오기 실패 시 진행이 막히지 않게
+    } else {
+      unlock();
+    }
     $$(".choices button").forEach(b => b.onclick = () => {
       if (rt === null) rt = Math.round(performance.now() - t0); // 첫 판단까지의 시간
       choice = b.dataset.c;
@@ -209,7 +219,9 @@
     ["age", "연령대를 골라 주세요.", ["만 19~29세", "30대", "40대", "50대 이상"]],
     ["gender", "성별을 골라 주세요.", ["남성", "여성"]],
     ["genai_freq", "AI 이미지 생성 도구(예: ChatGPT 이미지 생성, Midjourney)를 얼마나 자주 사용하나요?", ["사용해 본 적 없음", "한두 번", "한 달에 몇 번", "일주일에 한 번 이상"]],
-    ["confidence", "나는 AI로 만든 이미지를 실제 사진과 구별할 자신이 있다.", ["① 전혀 아니다", "②", "③", "④", "⑤ 매우 그렇다"]],
+    // 화면 글자와 저장값을 나눌 때는 [화면 글자, 저장값]. 저장값은 2026-12-09 이전 응답과 같은 형식을 유지한다.
+    ["confidence", "나는 AI로 만든 이미지를 실제 사진과 구별할 자신이 있다.",
+      [["① 전혀 아니다", "① 전혀 아니다"], ["② 아니다", "②"], ["③ 보통이다", "③"], ["④ 그렇다", "④"], ["⑤ 매우 그렇다", "⑤ 매우 그렇다"]]],
     ["law_aware", "2026년 1월부터 AI로 만든 이미지 등에 표시를 하도록 정한 법(인공지능기본법)이 시행된 것을 알고 있었나요?", ["예", "아니오", "잘 모르겠음"]],
     ["source", "이 연구를 어디에서 알게 되었나요?", ["대학생 커뮤니티", "단체 대화방", "SNS", "지인 소개", "기타"]],
     ["prior_game", "이전에 '진짜 사진 vs AI 이미지' 맞히기 게임에 참여해 본 적이 있나요?", ["예", "아니오", "기억나지 않음"]],
@@ -218,7 +230,8 @@
     h(`<section class="card survey"><h1>마지막으로 짧은 질문 7개입니다</h1>
       <p class="small">모든 문항에 '응답하지 않음'을 고를 수 있습니다.</p>
       ${SURVEY.map(([k, q, opts], i) => `<div class="item"><p class="q">${i + 1}. ${q}</p><div class="opts">
-        ${opts.concat(["응답하지 않음"]).map(o => `<label><input type="radio" name="${k}" value="${o}"> ${o}</label>`).join("")}
+        ${opts.concat(["응답하지 않음"]).map(o => { const [t, v] = Array.isArray(o) ? o : [o, o];
+          return `<label><input type="radio" name="${k}" value="${v}"> ${t}</label>`; }).join("")}
       </div></div>`).join("")}
       <div class="row"><button class="pri wide" id="go" disabled>제출</button></div>
       <p class="err" id="err" hidden></p></section>`);

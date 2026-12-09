@@ -24,6 +24,7 @@ button{font:inherit;border-radius:10px;border:1px solid var(--line);background:#
   padding:13px 18px;min-height:48px;cursor:pointer;touch-action:manipulation}
 button.pri{background:var(--pri);border-color:var(--pri);color:var(--pri-ink);font-weight:600}
 button:disabled{opacity:.45;cursor:not-allowed}
+.choices button:disabled{opacity:1;cursor:default} /* 0.3초 잠금 동안 깜빡이지 않게 */
 button.wide{flex:1 1 0}
 .progress{display:flex;justify-content:space-between;align-items:center;font-size:14px;color:var(--sub);margin:0 2px 8px}
 .bar{height:6px;background:#e4e4e1;border-radius:3px;overflow:hidden;margin-bottom:12px}
