@@ -172,7 +172,7 @@
     const pct = step.kind === "prac" ? 0 : Math.round((S.i - 1) / total * 100);
     // 주의 확인도 다른 문항과 같은 모양: 사진 위쪽에 반투명 띠를 깔고 지시문을 화면(HTML)에서 겹쳐 표시
     const stim = step.kind === "att"
-      ? `<div class="stim att"><img id="im" alt="판단할 이미지" src="img/${step.img}"><div class="att-band" role="note">${step.text}</div></div>`
+      ? `<div class="stim att"><div class="att-wrap"><img id="im" alt="판단할 이미지" src="img/${step.img}"><div class="att-band" role="note">${step.text}</div></div></div>`
       : `<div class="stim"><img id="im" alt="판단할 이미지" src="img/${step.img}"></div>`;
     h(`<div class="progress"><span>${pos}</span></div>
       <div class="bar"><i style="width:${pct}%"></i></div>
